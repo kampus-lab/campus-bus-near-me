@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campus bus near me</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12103a);--ink:light-dark(#17143f,#f1f0ff);--mute:light-dark(#5a5780,#b3b0da);--line:light-dark(#dcdaf0,#37337a);--pan:light-dark(#f1f0fb,#1d1a55);--field:#2b22a6;--y:#ffd21f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+.in{max-width:680px;margin:auto;padding:22px 18px}
+header{background:var(--field);color:#fff}
+.top{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+h1{font-size:17px;margin:0}
+#big{font-size:clamp(38px,11vw,60px);line-height:1.05;font-weight:700;margin:26px 0 10px}
+#sub{font-size:18px;margin:0}#walk{margin:10px 0 0;color:var(--y);font-weight:600}#walk:empty{display:none}
+#gps{margin:22px 0 0;font-size:15px;color:#dcd9ff}
+h2{font-size:22px;margin:0 0 12px;line-height:1.2}section{border-bottom:1px solid var(--line)}
+label{display:block;font-weight:600;font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+select,input,button{font:inherit;min-height:46px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;width:100%}
+button{background:var(--field);color:#fff;font-weight:600;border-color:transparent;cursor:pointer}
+header button{background:var(--y);color:#17143f;margin-top:14px;width:auto}
+button.alt{background:var(--pan);color:var(--ink)}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+ol{list-style:none;margin:0;padding:0}
+#line li{position:relative;padding:0 0 20px 34px;display:flex;justify-content:space-between;gap:10px}
+#line li::before{content:"";position:absolute;left:5px;top:5px;width:14px;height:14px;border-radius:50%;border:3px solid var(--mute);background:var(--bg);z-index:1}
+#line li:not(:last-child)::after{content:"";position:absolute;left:10px;top:12px;bottom:-12px;width:4px;background:var(--line)}
+#line .past{color:var(--mute)}#line .me{font-weight:700}#line .me::before{background:var(--y);border-color:light-dark(#17143f,#fff)}
+#line .bus{font-weight:600}#line .bus::before{border-radius:4px;width:24px;height:17px;left:0;top:4px;background:light-dark(#2b22a6,#8f88ff);border-color:light-dark(#2b22a6,#8f88ff)}
+#next li{display:grid;grid-template-columns:86px 1fr auto;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+#next b{font-size:18px}small,.note{color:var(--mute);font-size:14px}.note{margin:12px 0 0}
+#stops li{display:grid;grid-template-columns:1fr 124px;gap:8px 10px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+#stops b{grid-column:1/-1}#msg{font-weight:600;min-height:24px;margin:8px 0}
+</style></head><body>
+<header><div class="in"><div class="top"><h1>Campus bus near me</h1><span id="clock"></span></div>
+<div aria-live="polite"><p id="big">Checking…</p><p id="sub"></p><p id="walk"></p></div>
+<p id="gps">Location is off. Pick your stop below, or turn it on.</p><button id="on">Use my location</button></div></header>
+<main>
+<section><div class="in"><div class="two"><label for="stop">I am at<select id="stop"></select></label><label for="dest">Going to<select id="dest"></select></label></div>
+<label for="at" style="margin-top:12px">Check another time (optional)</label><div class="two"><input id="at" type="time"><button id="now" class="alt">Back to now</button></div></div></section>
+<section><div class="in"><h2 id="lh">Where that bus should be</h2><ol id="line"></ol><p class="note">Worked out from the timetable and clock. The bus itself is not tracked, so a late or cancelled bus will not show.</p></div></section>
+<section><div class="in"><h2>Next buses from this stop</h2><ol id="next"></ol><p class="note">“About” marks an estimated time; the others are printed on the timetable. The timetable does not say if Sundays or holidays differ.</p></div></section>
+<section><div class="in"><h2>Stop locations</h2><p>Stand at a stop once and tap “I’m here now”, or paste its coordinates from Google Maps. Saved on this phone only.</p><p id="msg" role="status"></p><ol id="stops"></ol><button id="copy" class="alt">Copy all locations</button>
+<label for="leg" style="margin-top:18px">Minutes between stops, where no time is printed</label><input id="leg" type="number" min="1" max="20" inputmode="numeric"></div></section>
+</main>
+<script>
+{
+// Generated from campus_bus_timetable.xlsx. n: trip, s: stops, m: printed minutes after midnight (null = not printed)
+const TRIPS=[
+{"n":"A1","s":["Main Gate","Main Office"],"m":[465,null]},
+{"n":"A2","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[480,null,null,null]},
+{"n":"A3","s":["Main Gate","Main Office"],"m":[510,null]},
+{"n":"A4","s":["Main Office","Phase V Apt","Resi Hill","Main Office"],"m":[522,null,null,null]},
+{"n":"A5","s":["Main Office","Phase V Apt","Apt 1","Resi Hill","Main Office"],"m":[615,null,null,null,null]},
+{"n":"A6","s":["Main Office","Resi Hill","Main Gate"],"m":[640,null,null]},
+{"n":"A7","s":["Main Gate","Resi Hill","Main Office"],"m":[710,null,null]},
+{"n":"A8","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[785,null,null,null]},
+{"n":"A9","s":["Main Gate","Resi Hill","Phase V Apt","Main Office"],"m":[830,null,null,null]},
+{"n":"A10","s":["Main Office","Apt 1","Resi Hill","Main Office"],"m":[870,null,null,null]},
+{"n":"A11","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[930,null,null,null]},
+{"n":"A12","s":["Main Gate","Resi Hill","Phase V Apt","Main Office"],"m":[975,null,null,null]},
+{"n":"A13","s":["Main Office","Main Gate"],"m":[1005,null]},
+{"n":"A14","s":["Main Gate","Resi Hill","Main Office"],"m":[1035,null,null]},
+{"n":"A15","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[1060,null,null,null]},
+{"n":"A16","s":["Main Gate","Resi Hill","Main Office"],"m":[1080,null,null]},
+{"n":"A17","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[1110,null,null,null]},
+{"n":"A18","s":["Main Gate","Resi Hill","Phase V Apt","Main Office"],"m":[1170,null,null,null]},
+{"n":"A19","s":["Main Office","Phase V Apt","Resi Hill","Main Gate"],"m":[1230,null,null,null]},
+{"n":"A20","s":["Main Gate","Phase V Apt","Resi Hill","Main Office"],"m":[1290,null,null,null]},
+{"n":"A21","s":["Main Office","Main Gate"],"m":[1315,null]},
+{"n":"P1","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[535,null,null]},
+{"n":"P2","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[545,null,null]},
+{"n":"P3","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[625,null,null]},
+{"n":"P4","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[635,null,null]},
+{"n":"P5","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[637,null,null]},
+{"n":"P6","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[660,null,null,null]},
+{"n":"P7","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[705,null,715,null]},
+{"n":"P8","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[725,null,null]},
+{"n":"P9","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[727,null,null]},
+{"n":"P10","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[815,null,null]},
+{"n":"P11","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[818,null,null]},
+{"n":"P12","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[825,null,null,null]},
+{"n":"P13","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[845,null,850,null]},
+{"n":"P14","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[855,null,null]},
+{"n":"P15","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[857,null,null]},
+{"n":"P16","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[900,null,null,null]},
+{"n":"P17","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[930,null,940,null]},
+{"n":"P18","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[950,null,null]},
+{"n":"P19","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[952,null,null]},
+{"n":"P20","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[975,null,null,null]},
+{"n":"P21","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1020,null,1030,null]},
+{"n":"P22","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[1040,null,null]},
+{"n":"P23","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1042,null,null]},
+{"n":"P24","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1080,null,null,null]},
+{"n":"P25","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1100,null,1110,null]},
+{"n":"P26","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[1130,null,null]},
+{"n":"P27","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1132,null,null]},
+{"n":"P28","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1140,null,null,null]},
+{"n":"P29","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1200,1205,null,null]},
+{"n":"P30","s":["PGP Auditorium","Phase V Campus","C&D Housing"],"m":[1210,null,null]},
+{"n":"P31","s":["C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1215,1220,null]},
+{"n":"P32","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1225,1230,null,null]},
+{"n":"P33","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1260,null,1270,null]},
+{"n":"P34","s":["PGP Auditorium","Phase V Campus","C&D Housing","PGP Auditorium"],"m":[1290,null,null,null]},
+{"n":"P35","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1310,1315,null,null]},
+{"n":"P36","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1340,null,1350,null]},
+{"n":"P37","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1360,1365,null,null]},
+{"n":"P38","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[1380,null,null,null]},
+{"n":"P39","s":["PGP Auditorium","Phase V Campus","C&D Housing","PGP Auditorium"],"m":[1400,null,null,null]},
+{"n":"P40","s":["PGP Auditorium","Phase V Campus","C&D Housing","Main Gate"],"m":[1420,null,null,null]},
+{"n":"P41","s":["Main Gate","C&D Housing","Phase V Campus","PGP Auditorium"],"m":[0,null,null,null]}];
+const STOPS=[...new Set(TRIPS.flatMap(t=>t.s))];
+const PRESET={'PGP Auditorium':[11.2928911,75.8736142]};
+const $=i=>document.getElementById(i),KEY='campus-bus-v1';
+let st={co:{},leg:5,stop:'Main Gate',dest:''};
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o)st={...st,...o}}catch{}
+st.co={...PRESET,...st.co};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
+let pos=null,watch=null,manual=false;
+const mod=x=>((x%1440)+1440)%1440;
+const fmt=x=>{x=mod(Math.floor(x));const h=Math.floor(x/60);return (h%12||12)+':'+String(x%60).padStart(2,'0')+(h<12?' am':' pm')};
+// Campus time (India), whatever the phone's own zone is
+const tf=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const now=()=>{if($('at').value){const[h,m]=$('at').value.split(':');return h*60+ +m}const[h,m,s]=tf.format(new Date()).split(':').map(Number);return h*60+m+s/60};
+// Fill unprinted times: interpolate between printed ones, otherwise add minutes per leg (direct run = 2 legs)
+function times(t){const a=t.m.slice(),leg=t.s.length===2?st.leg*2:st.leg;
+ for(let i=1;i<a.length;i++)if(a[i]==null){let j=i;while(j<a.length&&a[j]==null)j++;a[i]=j<a.length?a[i-1]+(a[j]-a[i-1])/(j-i+1):a[i-1]+leg}
+ return a}
+function calls(stop,dest,n){const out=[];
+ for(const t of TRIPS){const a=times(t);t.s.forEach((s,i)=>{
+  if(s!==stop||i===t.s.length-1)return;           // cannot board where the trip ends
+  if(dest&&!t.s.slice(i+1).includes(dest))return;
+  for(const o of[-1440,0,1440])out.push({t,i,a:a.map(x=>x+o),d:a[i]+o-n,est:t.m[i]==null})})}
+ return out.sort((x,y)=>x.d-y.d)}
+function dist(a,b){const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742000*Math.asin(Math.sqrt(x))}
+const dm=d=>d<1000?Math.round(d/10)*10+' m':(d/1000).toFixed(1)+' km';
+const wait=d=>d<1?'now':d<60?Math.floor(d)+' min':Math.floor(d/60)+' h '+Math.floor(d%60)+' min';
+function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function set(id,v){if($(id).textContent!==v)$(id).textContent=v}
+function opts(){const f=(id,first,list,v)=>{$(id).replaceChildren(...(first?[new Option(first,'')]:[]),...list.map(s=>new Option(s,s)));$(id).value=v};
+ if(st.dest===st.stop)st.dest='';f('stop','',STOPS,st.stop);f('dest','Anywhere',STOPS.filter(s=>s!==st.stop),st.dest)}
+function locate(){
+ if(!pos)return null;
+ const l=STOPS.filter(s=>st.co[s]).map(s=>[s,dist(pos.c,st.co[s])]).sort((a,b)=>a[1]-b[1]);
+ const all=l.length===STOPS.length,[s,d]=l[0];
+ // With stops missing, "nearest" is only trustworthy when really close
+ if(!manual&&(d<=150||(all&&d<=3000))&&s!==st.stop){st.stop=s;opts();save()}
+ const acc=' (GPS accurate to '+dm(Math.max(10,pos.acc))+')';
+ if(d>3000)set('gps','You are '+dm(d)+' from campus. Showing '+st.stop+'.'+acc);
+ else if(manual)set('gps','Showing the stop you picked. Nearest saved stop: '+s+', '+dm(d)+' away.'+acc);
+ else if(d<=150||all)set('gps','Nearest stop: '+s+', '+dm(d)+' away.'+acc);
+ else set('gps','You are not at a saved stop. Pick your stop below; '+(STOPS.length-l.length)+' still need a location.'+acc);
+ return st.co[st.stop]?dist(pos.c,st.co[st.stop]):null}
+function draw(){
+ const n=now(),me=locate();set('clock',fmt(n));
+ const c=calls(st.stop,st.dest,n),up=c.filter(x=>x.d>-1).slice(0,6),gone=c.filter(x=>x.d<=-1&&x.d>-6).pop(),b=up[0];
+ if(!b){set('big','No direct bus');set('sub','No trip runs from '+st.stop+' to '+st.dest+' without changing.');set('walk','');set('lh','Where that bus should be');$('line').replaceChildren(el('li','No trip to show'));$('next').replaceChildren(el('li','None'));return}
+ const ab=b.est?'about ':'';
+ set('big',b.d<1?'Yes, due now':b.d<=10?'Yes, in '+ab+wait(b.d):b.d<=30?'Not yet, '+ab+wait(b.d):'No bus soon');
+ set('sub',(b.d>30?'Next one in '+wait(b.d)+': ':'')+st.stop+' at '+ab+fmt(b.a[b.i])+', towards '+(st.dest||b.t.s.at(-1))+'.'+(gone?' One was due at '+fmt(gone.a[gone.i])+' and may be running late.':''));
+ let w='';if(me!=null&&me>100&&me<=3000){const k=Math.ceil(me*1.4/75);w=k<=b.d?'About '+k+' min walk to the stop. Leave by '+fmt(b.a[b.i]-k)+'.':'About '+k+' min walk to the stop, so you would probably miss this one.'}set('walk',w);
+ // Line for the next bus, with its expected position
+ set('lh',n<b.a[0]?'That bus has not started yet':'Where that bus should be');
+ const li=[];b.t.s.forEach((s,i)=>{const e=el('li',null,(b.a[i]<=n?'past ':'')+(i===b.i?'me':''));e.append(el('span',s+(i===b.i?' (you)':'')),el('span',(b.t.m[i]==null?'about ':'')+fmt(b.a[i])));li.push(e);
+  if(b.a[i]<=n&&n<b.a[i+1])li.push(el('li','Bus about here','bus'))});
+ $('line').replaceChildren(...li);
+ $('next').replaceChildren(...up.map(x=>{const e=el('li'),m=el('span');m.append(el('span','to '+x.t.s.at(-1)));const v=x.t.s.slice(x.i+1,-1);m.append(document.createElement('br'),el('small',v.length?'via '+v.join(', '):'next stop'));const T=el('span');T.append(el('b',fmt(x.a[x.i])));if(x.est)T.append(document.createElement('br'),el('small','about'));e.append(T,m,el('span',wait(x.d)));return e}))}
+function stopsUI(){$('stops').replaceChildren(...STOPS.map((s,i)=>{const e=el('li'),inp=el('input'),bt=el('button','I’m here now');inp.id='co'+i;inp.placeholder='11.29289, 75.87361';inp.setAttribute('aria-label',s+' coordinates');inp.value=st.co[s]?st.co[s].map(x=>x.toFixed(5)).join(', '):'';
+ inp.onchange=()=>{const v=inp.value.trim();if(!v){delete st.co[s];if(PRESET[s])st.co[s]=PRESET[s];save();stopsUI();draw();return}
+  const p=v.replace(/[()]/g,'').split(/[,\s]+/).map(Number);if(p.length!==2||p.some(x=>!isFinite(x))||Math.abs(p[0])>90||Math.abs(p[1])>180){set('msg','That is not a latitude, longitude pair.');return}
+  st.co[s]=p;save();set('msg',s+' saved.');draw()};
+ bt.onclick=()=>{if(!navigator.geolocation){set('msg','This browser has no location support.');return}set('msg','Getting your position…');navigator.geolocation.getCurrentPosition(p=>{if(p.coords.accuracy>60){set('msg','GPS is only accurate to '+dm(p.coords.accuracy)+' here. Step into the open and try again.');return}
+  st.co[s]=[p.coords.latitude,p.coords.longitude];save();stopsUI();set('msg',s+' saved.');draw()},e=>set('msg',why(e)),{enableHighAccuracy:true,timeout:20000,maximumAge:5000})};
+ e.append(el('b',s),inp,bt);return e}))}
+const why=e=>!isSecureContext||location.protocol==='file:'||location.protocol==='content:'?'Location is blocked because this page was opened as a file. Open it from an https web address.':e.code===1?'Location permission was refused. Allow it for this site in your browser settings.':'No GPS position yet. Step into the open and try again.';
+$('on').onclick=()=>{manual=false;if(!navigator.geolocation){set('gps','This browser has no location support. Pick your stop below.');return}
+ set('gps','Finding you…');if(watch!=null)navigator.geolocation.clearWatch(watch);
+ watch=navigator.geolocation.watchPosition(p=>{pos={c:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy};set('on','Follow my location');draw()},e=>{pos=null;set('gps',why(e)+' You can still pick a stop below.')},{enableHighAccuracy:true,timeout:20000,maximumAge:5000})};
+$('stop').onchange=()=>{st.stop=$('stop').value;manual=true;opts();save();draw()};
+$('dest').onchange=()=>{st.dest=$('dest').value;save();draw()};
+$('at').oninput=draw;$('now').onclick=()=>{$('at').value='';draw()};
+$('leg').value=st.leg;$('leg').onchange=()=>{st.leg=Math.min(20,Math.max(1,+$('leg').value||5));$('leg').value=st.leg;save();draw()};
+$('copy').onclick=()=>{const t=STOPS.map(s=>s+': '+(st.co[s]?st.co[s].map(x=>x.toFixed(6)).join(', '):'not set')).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>set('msg','Copied.'),()=>set('msg',t))};
+opts();stopsUI();draw();setInterval(draw,1000);
+}
+</script></body></html>
